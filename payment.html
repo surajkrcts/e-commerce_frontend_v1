@@ -87,7 +87,7 @@
     const savedOrderEl = document.getElementById('saved-order-id');
     const resultIcon = document.getElementById('result-icon');
     const resultText = document.getElementById('result-text');
-    const resultButton = document.getElementById('result-modal-button'); // Added ID to button
+    const resultButton = document.getElementById('result-modal-button'); 
     let selectedMethod = null;
 
     // --- 2. Initialize Bootstrap Modals ---
@@ -127,7 +127,10 @@
             orderIdDisplay.dataset.orderId = order.orderId;
             
             const amount = parseFloat(order.totalAmount);
-            const formattedAmount = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount);
+
+            // MODIFIED: Changed formatting from INR to USD
+            const formattedAmount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+            
             amountDisplay.textContent = formattedAmount;
             
             enablePay();
@@ -154,7 +157,6 @@
             paymentMethod: selectedMethod 
         });
 
-        // Backend endpoint: /payment/process
         fetch(`${BACKEND_URL}/payment/process?${params.toString()}`, { 
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}` }
@@ -164,29 +166,14 @@
                 processingModal.hide();
 
                 if (response.ok) {
-                    // --- SUCCESS LOGIC: Order Status PENDING -> SHIPPED by Backend ---
                     resultIcon.innerHTML = '<i class="fas fa-check-circle text-success"></i>';
-
-                    if (selectedMethod === 'CASH_ON_DELIVERY') {
-                        resultText.textContent = "Order Confirmed (COD)!";
-                    } else {
-                        resultText.textContent = "Payment Successful!";
-                    }
-
+                    resultText.textContent = (selectedMethod === 'CASH_ON_DELIVERY') ? "Order Confirmed (COD)!" : "Payment Successful!";
                     savedOrderEl.textContent = '#' + orderId;
                     resultButton.textContent = "View Updated Order";
-                    
-                    // CRUCIAL CHANGE: Redirect back to order.html with Order ID to show new status
                     resultButton.onclick = () => window.location.href = `order.html?orderId=${orderId}`; 
                     resultModal.show();
-
-                    // Automatic redirect after 3 seconds for better UX
-                    setTimeout(() => {
-                        window.location.href = `order.html?orderId=${orderId}`; 
-                    }, 3000); 
-
+                    setTimeout(() => { window.location.href = `order.html?orderId=${orderId}`; }, 3000); 
                 } else {
-                    // --- FAILURE LOGIC ---
                     resultIcon.innerHTML = '<i class="fas fa-times-circle text-danger"></i>';
                     resultText.textContent = `Payment Failed: ${responseText || "Try again."}`;
                     savedOrderEl.textContent = '#' + orderId;
@@ -206,29 +193,21 @@
             });
     }
 
-    // --- Validation and Event Listeners ---
     function validate() { 
-        // Validation logic remains the same
         if (!selectedMethod) return disablePay(); 
-        
         if (selectedMethod === 'UPI') { 
             const upiId = document.querySelector('#collapseUpi .upi-input')?.value.trim(); 
             if (upiId && upiId.includes('@') && upiId.length > 5) return enablePay(); 
         } 
-        
         if (selectedMethod === 'BANK_TRANSFER' && document.querySelector('#collapseNetBanking .bank-select')?.value) return enablePay(); 
-        
         if (selectedMethod === 'CASH_ON_DELIVERY') return enablePay(); 
-        
         if (selectedMethod === 'CARD') { 
             const num = document.querySelector('#collapseCard .card-number')?.value.replace(/\s+/g, ''); 
             const name = document.querySelector('#collapseCard .card-name')?.value.trim(); 
             const exp = document.querySelector('#collapseCard .card-expiry')?.value.trim();
             const cvv = document.querySelector('#collapseCard .card-cvv')?.value.trim();
-            
             if (num && num.length >= 12 && name && exp.length === 5 && cvv.length >= 3) return enablePay(); 
         } 
-        
         return disablePay(); 
     }
     
@@ -257,7 +236,6 @@
             alert("Error: Order ID is missing. Cannot proceed.");
             return;
         }
-
         if (selectedMethod === 'CASH_ON_DELIVERY') {
             processPayment(true);
         } else {

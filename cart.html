@@ -11,6 +11,12 @@
         .cart-item-card { transition: box-shadow 0.3s ease; }
         .cart-item-card:hover { box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1); }
         .quantity-input { width: 60px !important; } /* Fixed width for better UI */
+        
+        /* Style for the notification badge */
+        #cart-item-count {
+            font-size: 0.75rem;
+            padding: 0.3em 0.6em;
+        }
     </style>
 </head>
 <body>
@@ -18,7 +24,12 @@
     <nav class="navbar navbar-light bg-white shadow-sm">
         <div class="container-fluid container-lg">
             <a class="navbar-brand fw-bold text-primary" href="index.html">← Back to Shopping</a>
-            <span class="navbar-text fw-bold h4 m-0"><i class="fas fa-shopping-cart me-2"></i>Your Cart</span>
+            <span class="navbar-text fw-bold h4 m-0 position-relative">
+                <i class="fas fa-shopping-cart me-2"></i>Your Cart
+                <span id="cart-item-count" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">
+                    0
+                </span>
+            </span>
         </div>
     </nav>
     
@@ -74,23 +85,17 @@
     <script defer>
         const BACKEND_URL = 'http://localhost:8092/api';
         let currentCartItems = []; 
-        // cart.html ke <script> tag mein yeh function add ya update karein
-document.getElementById('checkout-btn').onclick = function() {
-    const totalAmount = document.getElementById('summary-grand-total').textContent.replace('$', '');
-    
-    // Total Amount ko local storage mein save karna
-    localStorage.setItem('cartGrandTotal', totalAmount);
-    
-    // Order page par redirect karna
-    window.location.href = 'order.html'; 
-};
+        
+        document.getElementById('checkout-btn').onclick = function() {
+            const totalAmount = document.getElementById('summary-grand-total').textContent.replace('$', '');
+            localStorage.setItem('cartGrandTotal', totalAmount);
+            window.location.href = 'order.html'; 
+        };
 
-        // --- Utility Functions (Toast & User ID) ---
         function showToast(message, type = 'info') {
             const toastElement = document.getElementById('liveToast');
             const toastBody = document.getElementById('toast-message');
             toastBody.textContent = message;
-            
             toastElement.className = 'toast align-items-center text-white border-0';
             if (type === 'success') {
                 toastElement.classList.add('bg-success');
@@ -99,12 +104,9 @@ document.getElementById('checkout-btn').onclick = function() {
             } else {
                 toastElement.classList.add('bg-primary');
             }
-
             const toastBootstrap = new bootstrap.Toast(toastElement, { delay: 3000 });
             toastBootstrap.show();
         }
-
-        
 
         function getUserId() {
             const userId = localStorage.getItem('userId');
@@ -116,7 +118,6 @@ document.getElementById('checkout-btn').onclick = function() {
             return parseInt(userId);
         }
 
-        // --- API Call: Fetch Cart Details (Updated to be more robust) ---
         async function fetchCartDetails() {
             const userId = getUserId();
             if (!userId) return;
@@ -136,44 +137,38 @@ document.getElementById('checkout-btn').onclick = function() {
                 }
 
                 const result = await response.json();
-                
-                // Since the backend now correctly returns List<CartResponse> directly:
                 let cartItems = Array.isArray(result) ? result : null;
                 
                 if (Array.isArray(cartItems)) {
                     currentCartItems = cartItems; 
                     renderCart(currentCartItems);
                 } else {
-                    console.error("API returned non-array data structure (Expected List<CartResponse>):", result);
-                    renderCart([]); // Show empty cart message
+                    console.error("API returned non-array data structure:", result);
+                    renderCart([]);
                 }
 
             } catch (error) {
                 console.error('API Error fetching cart:', error);
                 container.innerHTML = `<div class="text-center text-danger fw-semibold py-5">
-                    <i class="fas fa-exclamation-triangle me-2"></i> Network Error or unexpected data format. Please check console.
+                    <i class="fas fa-exclamation-triangle me-2"></i> Network Error. Please check console.
                 </div>`;
-                showToast('Failed to load cart. Server error or unexpected data format.', 'error');
+                showToast('Failed to load cart. Server error.', 'error');
             }
         }
         
-        // 🚀 CRITICAL FUNCTION: Update Quantity via Backend API
         window.updateQuantityApi = async function(cartId, newQuantityStr, inputElement) {
             let newQuantity = parseInt(newQuantityStr);
-            
             const itemToUpdate = currentCartItems.find(item => item.cartId === cartId);
             const oldQuantity = itemToUpdate ? itemToUpdate.quantity : 1;
 
             if (isNaN(newQuantity) || newQuantity < 1) {
                 showToast('Quantity must be 1 or greater.', 'error');
-                inputElement.value = oldQuantity; // Revert locally
+                inputElement.value = oldQuantity;
                 return;
             }
-
-            // Quick local update for responsive UI
             if(itemToUpdate) itemToUpdate.quantity = newQuantity;
             renderCart(currentCartItems);
-            showToast(`Updating item quantity to ${newQuantity}...`, 'info');
+            showToast(`Updating item quantity...`, 'info');
             
             try {
                 const token = localStorage.getItem('authToken');
@@ -188,18 +183,15 @@ document.getElementById('checkout-btn').onclick = function() {
 
                 if (response.ok) {
                     showToast(`Quantity updated successfully.`, 'success');
-                    // Fetch the cart to get the latest Total Price calculated by the backend
                     await fetchCartDetails(); 
                 } else {
                     const errorResult = await response.json().catch(() => ({ message: "Server response error." }));
-                    const errorMessage = errorResult.error || errorResult.message || "Failed to update quantity.";
-                    showToast(errorMessage, 'error');
-                    // Revert UI to match DB state if update fails
+                    showToast(errorResult.error || errorResult.message || "Failed to update.", 'error');
                     await fetchCartDetails(); 
                 }
             } catch (error) {
                 console.error('Update Cart API Error:', error);
-                showToast('Network error during quantity update. Please check server.', 'error');
+                showToast('Network error during quantity update.', 'error');
                 await fetchCartDetails(); 
             }
         }
@@ -210,6 +202,8 @@ document.getElementById('checkout-btn').onclick = function() {
             const summaryTotalItems = document.getElementById('summary-total-items');
             const summarySubtotal = document.getElementById('summary-subtotal');
             const summaryGrandTotal = document.getElementById('summary-grand-total');
+            // ADDED: Get a reference to the badge
+            const cartCountBadge = document.getElementById('cart-item-count');
 
             if (cartItems.length === 0) {
                 container.innerHTML = `<div class="alert alert-info text-center py-5">
@@ -219,6 +213,9 @@ document.getElementById('checkout-btn').onclick = function() {
                 summarySubtotal.textContent = '$0.00';
                 summaryGrandTotal.textContent = '$0.00';
                 document.getElementById('checkout-btn').disabled = true;
+                
+                // MODIFIED: Hide the badge when cart is empty
+                cartCountBadge.classList.add('d-none');
                 return;
             }
 
@@ -226,17 +223,13 @@ document.getElementById('checkout-btn').onclick = function() {
             let subtotal = 0;
             
             const cartHtml = cartItems.map(item => {
-                // item.price is the UNIT PRICE (from CartResponse DTO)
                 const unitPrice = parseFloat(item.price) || 0; 
                 const quantity = parseInt(item.quantity) || 0;
-                
-                // item.itemPriceTotal is the LINE ITEM TOTAL (from CartResponse DTO)
                 const itemTotal = parseFloat(item.itemPriceTotal) || (unitPrice * quantity); 
 
                 totalItems += quantity;
                 subtotal += itemTotal;
                 
-                // Placeholder image generation (using item.productId for consistency)
                 const hash = (item.productId || 1).toString(16).padStart(6, '0').slice(0, 6);
                 const imageUrl = `https://placehold.co/100x100/${hash}/ffffff?text=${encodeURIComponent(item.productName || 'Product')}`;
 
@@ -280,6 +273,14 @@ document.getElementById('checkout-btn').onclick = function() {
                 `;
             }).join('');
 
+            // MODIFIED: Update and show the badge
+            if (totalItems > 0) {
+                cartCountBadge.textContent = totalItems;
+                cartCountBadge.classList.remove('d-none');
+            } else {
+                cartCountBadge.classList.add('d-none');
+            }
+            
             // Update Summary
             const grandTotal = subtotal; 
             summaryTotalItems.textContent = totalItems;
@@ -290,37 +291,29 @@ document.getElementById('checkout-btn').onclick = function() {
             container.innerHTML = cartHtml;
         }
 
-        // --- API Call: Remove Item from Cart ---
         window.removeCartItemApi = async function(cartId) {
-            if (!confirm('Are you sure you want to remove this item from the cart?')) {
+            if (!confirm('Are you sure you want to remove this item?')) {
                 return;
             }
-
             try {
                 const token = localStorage.getItem('authToken');
                 const response = await fetch(`${BACKEND_URL}/delete-cart-byId/${cartId}`, {
                     method: 'DELETE',
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
-
-                const result = await response.json().catch(() => ({ message: "Item removed, but server did not return JSON." }));
-
+                const result = await response.json().catch(() => ({ message: "Item removed." }));
                 if (response.ok) {
                     showToast(`Item removed from cart.`, 'success');
-                    // Refresh the cart to update totals
                     fetchCartDetails(); 
                 } else {
-                    const errorMessage = result.error || result.message || "Failed to remove item.";
-                    showToast(errorMessage, 'error');
+                    showToast(result.error || result.message || "Failed to remove item.", 'error');
                 }
-
             } catch (error) {
                 console.error('Remove from Cart API Error:', error);
                 showToast('Network error. Could not connect to the server.', 'error');
             }
         }
         
-        // --- Initialization ---
         document.addEventListener('DOMContentLoaded', fetchCartDetails);
 
     </script>
